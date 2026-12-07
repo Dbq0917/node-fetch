@@ -14,7 +14,7 @@ import {Buffer} from 'node:buffer';
 
 import dataUriToBuffer from 'data-uri-to-buffer';
 
-import {writeToStream, clone} from './body.js';
+import {writeToStream, clone, isStreamBody} from './body.js';
 import Response from './response.js';
 import Headers, {fromRawHeaders} from './headers.js';
 import Request, {getNodeRequestOptions} from './request.js';
@@ -181,6 +181,13 @@ export default async function fetch(url, options_) {
 							return;
 						}
 
+						// HTTP-redirect fetch step 9
+						if (response_.statusCode !== 303 && isStreamBody(request)) {
+							reject(new FetchError('Cannot follow redirect with body being a readable stream', 'unsupported-redirect'));
+							finalize();
+							return;
+						}
+
 						// HTTP-redirect fetch step 6 (counter increment)
 						// Create a new Request object.
 						const requestOptions = {
@@ -212,18 +219,12 @@ export default async function fetch(url, options_) {
 							}
 						}
 
-						// HTTP-redirect fetch step 9
-						if (response_.statusCode !== 303 && request.body && options_.body instanceof Stream.Readable) {
-							reject(new FetchError('Cannot follow redirect with body being a readable stream', 'unsupported-redirect'));
-							finalize();
-							return;
-						}
-
 						// HTTP-redirect fetch step 11
 						if (response_.statusCode === 303 || ((response_.statusCode === 301 || response_.statusCode === 302) && request.method === 'POST')) {
 							requestOptions.method = 'GET';
 							requestOptions.body = undefined;
 							requestOptions.headers.delete('content-length');
+							requestOptions.headers.delete('content-type');
 						}
 
 						// HTTP-redirect fetch step 14

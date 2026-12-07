@@ -378,6 +378,48 @@ describe('node-fetch', () => {
 			.and.have.property('type', 'unsupported-redirect');
 	});
 
+	it('should follow redirect when request is a Request object with body', async () => {
+		const url = `${base}redirect/307`;
+		const request = new Request(url, {
+			method: 'POST',
+			body: 'a=1'
+		});
+		const res = await fetch(request);
+		expect(res.url).to.equal(`${base}inspect`);
+		expect(res.status).to.equal(200);
+		const json = await res.json();
+		expect(json.method).to.equal('POST');
+		expect(json.body).to.equal('a=1');
+		expect(json.headers['content-length']).to.equal('3');
+	});
+
+	it('should not follow non-GET redirect if body of a Request object is a readable stream', () => {
+		const url = `${base}redirect/307`;
+		const request = new Request(url, {
+			method: 'PATCH',
+			body: stream.Readable.from('tada')
+		});
+		return expect(fetch(request)).to.eventually.be.rejected
+			.and.be.an.instanceOf(FetchError)
+			.and.have.property('type', 'unsupported-redirect');
+	});
+
+	it('should drop entity headers when redirect code 303 changes method to GET', async () => {
+		const url = `${base}redirect/303`;
+		const options = {
+			method: 'POST',
+			body: 'a=1'
+		};
+		const res = await fetch(url, options);
+		expect(res.url).to.equal(`${base}inspect`);
+		expect(res.status).to.equal(200);
+		const json = await res.json();
+		expect(json.method).to.equal('GET');
+		expect(json.body).to.equal('');
+		expect(json.headers['content-type']).to.be.undefined;
+		expect(json.headers['content-length']).to.be.undefined;
+	});
+
 	it('should obey maximum redirect, reject case', () => {
 		const url = `${base}redirect/chain`;
 		const options = {
@@ -1702,6 +1744,20 @@ describe('node-fetch', () => {
 		const res = await fetch(url, options);
 		const json = await res.json();
 		expect(json.method).to.equal('DELETE');
+	});
+
+	it('should not send a caller-provided Content-Length header on requests without body', async () => {
+		const url = `${base}inspect`;
+		const options = {
+			method: 'DELETE',
+			headers: {
+				'Content-Length': '5'
+			}
+		};
+		const res = await fetch(url, options);
+		const json = await res.json();
+		expect(json.method).to.equal('DELETE');
+		expect(json.headers['content-length']).to.be.undefined;
 	});
 
 	it('should allow DELETE request with string body', async () => {

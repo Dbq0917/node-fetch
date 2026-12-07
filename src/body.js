@@ -283,6 +283,15 @@ export const clone = (instance, highWaterMark) => {
 	return body;
 };
 
+/**
+ * Check if the body of a Body instance is a stream, which cannot be
+ * replayed once it has been consumed (e.g. when following a redirect).
+ *
+ * @param   Body  instance  Body instance
+ * @return  boolean
+ */
+export const isStreamBody = instance => instance[INTERNALS].body instanceof Stream;
+
 const getNonSpecFormDataBoundary = deprecate(
 	body => body.getBoundary(),
 	'form-data doesn\'t follow the spec and requires special treatment. Use alternative package',
@@ -383,15 +392,24 @@ export const getTotalBytes = request => {
  * Write a Body to a Node.js WritableStream (e.g. http.Request) object.
  *
  * @param {Stream.Writable} dest The stream to write to.
- * @param obj.body Body object from the Body instance.
+ * @param {Body} instance Body instance to write.
  * @returns {Promise<void>}
  */
-export const writeToStream = async (dest, {body}) => {
+export const writeToStream = async (dest, instance) => {
+	const {body} = instance;
+
 	if (body === null) {
 		// Body is null
 		dest.end();
-	} else {
-		// Body is stream
-		await pipeline(body, dest);
+		return;
 	}
+
+	// A stream body is consumed once it is handed to the transport;
+	// flag it as disturbed so it can no longer be cloned or replayed
+	if (isStreamBody(instance)) {
+		instance[INTERNALS].disturbed = true;
+	}
+
+	// Body is stream
+	await pipeline(body, dest);
 };

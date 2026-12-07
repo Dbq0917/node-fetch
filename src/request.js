@@ -248,6 +248,10 @@ export const getNodeRequestOptions = request => {
 
 	if (contentLengthValue) {
 		headers.set('Content-Length', contentLengthValue);
+	} else if (request.body === null) {
+		// There is no body to send; a caller-provided Content-Length would
+		// make the server wait for bytes that will never arrive
+		headers.delete('Content-Length');
 	}
 
 	// 4.1. Main fetch, step 2.6
